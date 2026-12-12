@@ -15,8 +15,19 @@ const KOMMENTAR_ARTEN = [
 const kommentarArt = (key) => KOMMENTAR_ARTEN.find((a) => a.key === key) || KOMMENTAR_ARTEN[KOMMENTAR_ARTEN.length - 1];
 
 // Was ist bei diesem Termin nicht geleistet worden? Erst fällig, wenn der Termin vorbei ist oder im Archiv liegt.
+// Vorbei = Ende der Reflexionsstunde (Datum + „bis“, sonst „von“) ist erreicht; ab dann rotes ✗ bis zum Haken
+function reflexionVorbei(t) {
+  const heute = heuteIso();
+  if (t.datum !== heute) return t.datum < heute;
+  const ende = t.bis || t.von;
+  if (!ende) return false;
+  const j = new Date();
+  const jetzt = `${String(j.getHours()).padStart(2, '0')}:${String(j.getMinutes()).padStart(2, '0')}`;
+  return jetzt >= ende;
+}
+
 function nichtErbracht(t) {
-  const faellig = t.datum < heuteIso() || erledigt(t);
+  const faellig = reflexionVorbei(t) || erledigt(t);
   if (!faellig) return [];
   const fehlt = [];
   if (!t.erschienen) fehlt.push('nicht erschienen');
@@ -133,7 +144,7 @@ function schuelerZusammenfassung(seine) {
     if (nichtErschienen) teile.push(nichtErschienen + "× nicht erschienen");
     if (ohneUnterschrift) teile.push(ohneUnterschrift + "× Unterschrift fehlt");
     abschnitt.append(el("p", { class: "zf-titel" }, "Nicht erbracht: " + teile.join(", ")));
-  } else if (seine.some((t) => t.datum < heuteIso() || erledigt(t))) {
+  } else if (seine.some((t) => reflexionVorbei(t) || erledigt(t))) {
     abschnitt.append(el("p", { class: "zf-ok" }, "✓ Alles erbracht"));
   }
 
@@ -163,7 +174,7 @@ function schuelerZusammenfassung(seine) {
       el("th", { title: "unterschrieben" }, "Unt."),
       el("th", {}, "Stand"))),
     el("tbody", {}, ...zeilen))));
-  abschnitt.append(el("p", { class: "hinweis" }, "Da = erschienen, Unt. = unterschrieben · ✗ = nicht erbracht · „offen“ = Reflexionsstunde noch nicht vorbei · 📦 = von Hand archiviert. Darunter stehen die Kommentare zum Termin. Ein Tipp aufs Datum öffnet den Termin."));
+  abschnitt.append(el("p", { class: "hinweis" }, "Da = erschienen, Unt. = unterschrieben · ✗ = nicht erbracht · „offen“ = Reflexionsstunde noch nicht vorbei, danach ✗ bis zum Haken · 📦 = von Hand archiviert. Darunter stehen die Kommentare zum Termin. Ein Tipp aufs Datum öffnet den Termin."));
   return abschnitt;
 }
 

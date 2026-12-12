@@ -110,6 +110,7 @@
         <button type="button" id="btn-blatt" class="btn btn-klein" hidden>📄 Blatt ansehen</button>
         <button type="button" id="btn-rueck-ansehen" class="btn btn-klein" hidden>📎 Rückantwort ansehen</button>
         <button type="button" id="btn-rueck-neu" class="btn btn-klein" hidden>📎 Rückantwort einlesen</button>
+        <button type="button" id="btn-archiv" class="btn btn-klein" hidden>📦 Ins Archiv</button>
       </div>
 
       <div class="felder">
@@ -148,6 +149,11 @@
         </div>
         <p class="hinweis">„Woche“ = Tabelle „vergangene Schulwoche“, „Halbjahr“ = Zeile „In diesem Halbjahr“.</p>
       </details>
+
+      <section id="dlg-kommentare" class="dlg-kommentare" hidden>
+        <h3>Kommentare <span class="optional">(Telefonat, E-Mail, Gespräch, Ersatztermin …)</span></h3>
+        <div id="dlg-kommentar-liste"></div>
+      </section>
 
       <p id="fehler" class="fehler" role="alert"></p>
 
@@ -420,6 +426,7 @@
   <datalist id="klassen"></datalist>
 
   <script src="app.js"></script>
+  <script src="kommentare.js"></script>
   <script src="wolke.js"></script>
   <script src="foto.js"></script>
   <script src="sicherung.js"></script>

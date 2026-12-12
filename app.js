@@ -318,7 +318,8 @@ let suchtext = '';
 let bearbeiteId = null;
 let aktuellerVorschlag = null; // Werte (und geschwärztes Foto) aus der Fotoerkennung
 
-const erledigt = (t) => !!(t.erschienen && t.unterschrieben);
+// Erledigt = beide Haken gesetzt oder von Hand ins Archiv gelegt (kommentare.js: setzeArchiv)
+const erledigt = (t) => !!(t.archiviert || (t.erschienen && t.unterschrieben));
 
 /* ---------- Anzeige ---------- */
 
@@ -408,13 +409,13 @@ function zeichne() {
   const nichtErschienen = offen.filter((t) => t.datum < heuteIso() && !t.erschienen).length;
   const ohneUnterschrift = offen.filter((t) => !t.unterschrieben).length;
   document.getElementById('zusammenfassung').textContent = ansicht === 'archiv'
-    ? (anzahlArchiv ? `${anzahlArchiv} erledigte Termine (erschienen und unterschrieben). Wird ein Haken entfernt, kommt der Termin zurück in die aktuelle Liste.` : '')
+    ? (anzahlArchiv ? `${anzahlArchiv} Termine im Archiv (beide Haken gesetzt oder von Hand archiviert). Zurück nach „Aktuell“: Haken entfernen bzw. im Termin ✎ „↩ Zurück nach Aktuell“.` : '')
     : (anzahlAktuell ? `${anzahlAktuell} offene Termine · ${nichtErschienen} vergangene ohne „erschienen“ · ${ohneUnterschrift} ohne Unterschrift` : '');
 
   if (!sichtbar.length) {
     let text;
     if (suchtext.trim()) text = 'Keine Treffer für die Suche.';
-    else if (ansicht === 'archiv') text = 'Noch nichts im Archiv. Termine landen hier, sobald „erschienen“ und „unterschrieben“ abgehakt sind.';
+    else if (ansicht === 'archiv') text = 'Noch nichts im Archiv. Termine landen hier, sobald „erschienen“ und „unterschrieben“ abgehakt sind oder du sie im Termin (✎) mit „📦 Ins Archiv“ ablegst.';
     else if (termine.length) text = 'Alles erledigt, keine offenen Termine.';
     else text = 'Noch keine Termine. Tippe oben rechts auf „+ Termin“.';
     liste.append(el('p', { class: 'leer' }, text));
@@ -455,7 +456,13 @@ function zeichne() {
           'aria-label': `Rückantwort von ${t.name} ansehen`,
           title: 'Rückantwort ansehen',
           onclick: () => zeigeFoto(t.rueckantwortId),
-        }, '📎') : null),
+        }, '📎') : null, t.kommentare?.length ? el('button', {
+          type: 'button',
+          class: 'blatt-mini',
+          'aria-label': `${t.kommentare.length} Kommentare zu ${t.name}`,
+          title: `${t.kommentare.length} ${t.kommentare.length === 1 ? 'Kommentar' : 'Kommentare'}`,
+          onclick: () => oeffneDialog(t),
+        }, '💬') : null, t.archiviert ? el('span', { class: 'mini-archiv', title: 'Von Hand ins Archiv gelegt' }, '📦') : null),
         el('td', { class: 'klasse' }, t.klasse),
         el('td', { class: 'haken' }, hakenKnopf(t, 'erschienen', 'Erschienen')),
         el('td', { class: 'haken' }, hakenKnopf(t, 'unterschrieben', 'Unterschrieben')),
@@ -519,7 +526,27 @@ function oeffneDialog(t = null, vorschlag = null) {
   rueckNeu.hidden = !t;
   rueckNeu.textContent = t?.rueckantwortId ? '📎 Rückantwort ersetzen' : '📎 Rückantwort einlesen';
   rueckNeu.onclick = () => { dlg.close(); starteFotoEingabe('rueckantwort', t.id); };
-  document.getElementById('dlg-knoepfe').hidden = blattKnopf.hidden && rueckAnsehen.hidden && rueckNeu.hidden;
+  // Von Hand ins Archiv bzw. zurück (sofort gespeichert, Formular bleibt offen)
+  const archivKnopf = document.getElementById('btn-archiv');
+  const archivBeschriften = () => {
+    const akt = termine.find((x) => x.id === t?.id);
+    // Mit beiden Haken steht der Termin ohnehin im Archiv
+    archivKnopf.hidden = !akt || (!akt.archiviert && erledigt(akt));
+    archivKnopf.textContent = akt?.archiviert ? '↩ Zurück nach Aktuell' : '📦 Ins Archiv';
+    archivKnopf.title = akt?.archiviert
+      ? 'Termin wieder in der aktuellen Liste zeigen (bleibt im Archiv, wenn beide Haken gesetzt sind)'
+      : 'Termin ins Archiv legen, auch wenn ein Haken fehlt (fehlende Haken bleiben rot markiert)';
+  };
+  archivBeschriften();
+  archivKnopf.onclick = async () => {
+    const akt = termine.find((x) => x.id === t.id);
+    await setzeArchiv(t.id, !akt?.archiviert);
+    archivBeschriften();
+  };
+  document.getElementById('dlg-knoepfe').hidden = blattKnopf.hidden && rueckAnsehen.hidden && rueckNeu.hidden && archivKnopf.hidden;
+  // Kommentare nur bei bestehenden Terminen (werden sofort gespeichert)
+  document.getElementById('dlg-kommentare').hidden = !t;
+  document.getElementById('dlg-kommentar-liste').replaceChildren(t ? kommentarBereich(t.id) : '');
   form.reset();
   document.getElementById('fehler').textContent = '';
   document.getElementById('dlg-titel').textContent = t ? 'Termin bearbeiten' : 'Neuer Termin';
@@ -876,6 +903,8 @@ function oeffneSchueler(name, klasse) {
 
   const inhalt = document.getElementById('sch-inhalt');
   inhalt.replaceChildren();
+  // Zusammenfassung mit allem, was nicht erbracht wurde (kommentare.js)
+  if (seine.length) inhalt.append(schuelerZusammenfassung(seine));
 
   // Halbjahres-Zusammenfassung: vom neuesten Blatt, das eine hat
   // Die 7 Felder werden immer gezeigt (gelbe Karten gelb, Rote Karte rot); ohne Zahlen mit „–“
@@ -906,7 +935,8 @@ function oeffneSchueler(name, klasse) {
   // Verlauf: ein Eintrag pro Blatt/Termin, neueste oben
   const verlauf = el('section', { class: 'sch-abschnitt' }, el('h3', {}, 'Verlauf'));
   for (const t of seine) {
-    verlauf.append(el('article', { class: 'verlauf-eintrag' },
+    const fehlt = nichtErbracht(t);
+    verlauf.append(el('article', { class: `verlauf-eintrag${fehlt.length ? ' hat-fehlt' : ''}` },
       el('div', { class: 'verlauf-kopf' },
         el('strong', {}, t.tadelDatum ? `Tadel vom ${datumKurz(t.tadelDatum)}` : `Termin am ${datumKurz(t.datum)}`),
         el('button', {
@@ -931,12 +961,20 @@ function oeffneSchueler(name, klasse) {
       el('p', { class: 'verlauf-termin' },
         `Reflexionsstunde: ${datumLang(t.datum)}, ${t.bis ? `${t.von}–${t.bis}` : t.von} Uhr, ${t.raum}`),
       el('div', { class: 'verlauf-marken' },
-        statusMarke(t.erschienen, 'erschienen'),
-        statusMarke(t.unterschrieben, 'unterschrieben')),
+        fehlt.includes('nicht erschienen') ? el('span', { class: 'marke marke-nicht' }, '✗ nicht erschienen') : statusMarke(t.erschienen, 'erschienen'),
+        fehlt.includes('Unterschrift fehlt') ? el('span', { class: 'marke marke-nicht' }, '✗ Unterschrift fehlt') : statusMarke(t.unterschrieben, 'unterschrieben'),
+        t.archiviert ? el('span', { class: 'marke marke-archiv' }, '📦 von Hand archiviert') : null),
+      kommentarBereich(t.id, { eingeklappt: true }),
+      (t.archiviert || !erledigt(t)) ? el('div', { class: 'verlauf-knoepfe' }, el('button', {
+        type: 'button',
+        class: 'btn btn-klein',
+        onclick: async () => { await setzeArchiv(t.id, !t.archiviert); oeffneSchueler(name, klasse); },
+      }, t.archiviert ? '↩ Zurück nach Aktuell' : '📦 Ins Archiv')) : null,
     ));
   }
   inhalt.append(verlauf);
 
+  if (dlgSchueler.open) return; // neu gezeichnet (z. B. nach „Ins Archiv“)
   dlgSchueler.showModal();
   document.getElementById('sch-zu').focus();
 }

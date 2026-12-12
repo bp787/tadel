@@ -814,3 +814,31 @@ input.pruefen { border-color: var(--fehlt) !important; box-shadow: 0 0 0 2px var
 .tt-datum { font-size: .85rem; color: var(--text-leise); font-weight: 600; min-width: 48px; }
 .tt-text { min-height: 40px; padding: 0 8px; border: 1px solid var(--linie); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; min-width: 0; }
 .btn-geteilt { border-color: var(--akzent); color: var(--akzent); }
+
+/* ---------- Kommentare, von Hand archiviert, nicht erbracht (v0.37) ---------- */
+.dlg-kommentare { margin: 12px 0; }
+.dlg-kommentare[hidden] { display: none; }
+.dlg-kommentare h3 { font-size: 1rem; margin: 0 0 8px; }
+.kommentare { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 4px; }
+.kommentar { border: 1px solid var(--linie); border-left: 3px solid var(--akzent); border-radius: 8px; padding: 6px 8px; }
+.kommentar-kopf { display: flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--text-leise); }
+.kommentar-art { font-weight: 600; color: inherit; }
+.kommentar-weg { margin-left: auto; background: none; border: 0; color: var(--text-leise); font-size: 1.2rem; min-width: 36px; min-height: 32px; cursor: pointer; }
+.kommentar-text { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.kommentar-neu { display: flex; flex-direction: column; gap: 6px; }
+.kommentar-neu textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--linie); background: inherit; color: inherit; resize: vertical; }
+.kommentar-zeile { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.kommentar-zeile select, .kommentar-zeile input { font: inherit; min-height: 36px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--linie); background: inherit; color: inherit; }
+.mini-archiv { margin-left: 4px; font-size: .9rem; opacity: .8; }
+.marke-nicht { color: #fff; background: var(--fehlt); border-color: var(--fehlt); font-weight: 600; }
+.marke-archiv { color: var(--text-leise); border-color: var(--text-leise); }
+.verlauf-eintrag.hat-fehlt { border-left: 4px solid var(--fehlt); }
+.zf-zahlen { display: flex; flex-wrap: wrap; gap: 8px; }
+.zf-zahl { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--linie); }
+.zf-zahl.zf-fehlt { color: var(--fehlt); background: var(--fehlt-bg); border-color: var(--fehlt); }
+.zf-titel { margin: 10px 0 4px; font-weight: 600; color: var(--fehlt); }
+.zf-liste { margin: 0; padding-left: 1.2em; }
+.zf-liste li { margin: 2px 0; }
+.zf-was { color: var(--fehlt); font-weight: 600; }
+.zf-archiv { color: var(--text-leise); }
+.zf-ok { margin: 10px 0 0; color: var(--ok); font-weight: 600; }

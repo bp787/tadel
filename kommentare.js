@@ -109,32 +109,60 @@ function kommentarBereich(id, { eingeklappt = false } = {}) {
   return box;
 }
 
-// Zusammenfassung oben in der Schülerübersicht: Zahlen und alles, was nicht erbracht wurde (rot)
+// Gesamtübersicht oben in der Schülerübersicht: alle Termine, aktuelle UND archivierte,
+// mit Zahlen und einer Tabelle; nicht Erbrachtes ist rot markiert
 function schuelerZusammenfassung(seine) {
-  const abschnitt = el('section', { class: 'sch-abschnitt' }, el('h3', {}, 'Zusammenfassung'));
+  const abschnitt = el("section", { class: "sch-abschnitt" }, el("h3", {}, "Gesamtübersicht (aktuell und Archiv)"));
   const n = seine.length;
+  const imArchiv = seine.filter((t) => erledigt(t)).length;
   const kommentare = seine.reduce((s, t) => s + (t.kommentare?.length || 0), 0);
-  const nichtErschienen = seine.filter((t) => nichtErbracht(t).includes('nicht erschienen')).length;
-  const ohneUnterschrift = seine.filter((t) => nichtErbracht(t).includes('Unterschrift fehlt')).length;
-  abschnitt.append(el('div', { class: 'zf-zahlen' },
-    el('span', { class: 'zf-zahl' }, el('strong', {}, String(n)), n === 1 ? ' Tadel' : ' Tadel'),
-    el('span', { class: `zf-zahl${nichtErschienen ? ' zf-fehlt' : ''}` }, el('strong', {}, `${seine.filter((t) => t.erschienen).length}/${n}`), ' erschienen'),
-    el('span', { class: `zf-zahl${ohneUnterschrift ? ' zf-fehlt' : ''}` }, el('strong', {}, `${seine.filter((t) => t.unterschrieben).length}/${n}`), ' unterschrieben'),
-    kommentare ? el('span', { class: 'zf-zahl' }, el('strong', {}, String(kommentare)), ' Kommentare') : null,
+  const nichtErschienen = seine.filter((t) => nichtErbracht(t).includes("nicht erschienen")).length;
+  const ohneUnterschrift = seine.filter((t) => nichtErbracht(t).includes("Unterschrift fehlt")).length;
+  abschnitt.append(el("div", { class: "zf-zahlen" },
+    el("span", { class: "zf-zahl" }, el("strong", {}, String(n)), " Tadel"),
+    el("span", { class: "zf-zahl" }, el("strong", {}, String(n - imArchiv)), " aktuell · ", el("strong", {}, String(imArchiv)), " im Archiv"),
+    el("span", { class: "zf-zahl" + (nichtErschienen ? " zf-fehlt" : "") }, el("strong", {}, seine.filter((t) => t.erschienen).length + "/" + n), " erschienen"),
+    el("span", { class: "zf-zahl" + (ohneUnterschrift ? " zf-fehlt" : "") }, el("strong", {}, seine.filter((t) => t.unterschrieben).length + "/" + n), " unterschrieben"),
+    kommentare ? el("span", { class: "zf-zahl" }, el("strong", {}, String(kommentare)), kommentare === 1 ? " Kommentar" : " Kommentare") : null,
   ));
 
-  const fehlen = [];
-  for (const t of [...seine].sort((a, b) => a.datum.localeCompare(b.datum))) {
-    for (const was of nichtErbracht(t)) fehlen.push({ t, was });
-  }
-  if (fehlen.length) {
-    abschnitt.append(el('p', { class: 'zf-titel' }, 'Nicht erbracht:'));
-    abschnitt.append(el('ul', { class: 'zf-liste' }, ...fehlen.map(({ t, was }) => el('li', {},
-      el('span', { class: 'zf-was' }, `✗ ${was}`),
-      ` · ${was === 'nicht erschienen' ? `Reflexionsstunde ${datumKurz(t.datum)}` : (t.tadelDatum ? `Tadel vom ${datumKurz(t.tadelDatum)}` : `Termin ${datumKurz(t.datum)}`)}`,
-      t.archiviert ? el('span', { class: 'zf-archiv' }, ' (archiviert)') : null))));
+  if (nichtErschienen || ohneUnterschrift) {
+    const teile = [];
+    if (nichtErschienen) teile.push(nichtErschienen + "× nicht erschienen");
+    if (ohneUnterschrift) teile.push(ohneUnterschrift + "× Unterschrift fehlt");
+    abschnitt.append(el("p", { class: "zf-titel" }, "Nicht erbracht: " + teile.join(", ")));
   } else if (seine.some((t) => t.datum < heuteIso() || erledigt(t))) {
-    abschnitt.append(el('p', { class: 'zf-ok' }, '✓ Alles erbracht'));
+    abschnitt.append(el("p", { class: "zf-ok" }, "✓ Alles erbracht"));
   }
+
+  // Ein Feld: ✓ erledigt, ✗ nicht erbracht (rot), „offen“ = Termin noch nicht vorbei
+  const feld = (t, an, fehltText) => {
+    if (an) return el("td", { class: "zf-ja" }, "✓");
+    if (nichtErbracht(t).includes(fehltText)) return el("td", { class: "zf-nein" }, "✗");
+    return el("td", { class: "zf-offen" }, "offen");
+  };
+  const zeilen = [...seine].sort((a, b) => a.datum.localeCompare(b.datum)).map((t) => el("tr", { class: nichtErbracht(t).length ? "zf-zeile-fehlt" : "" },
+    el("td", { class: "zf-datum" },
+      el("button", {
+        type: "button",
+        class: "name-link",
+        title: "Termin öffnen",
+        onclick: () => { dlgSchueler.close(); oeffneDialog(t); },
+      }, datumKurz(t.datum)),
+      t.tadelDatum ? el("small", {}, "Tadel " + datumKurz(t.tadelDatum)) : null),
+    feld(t, t.erschienen, "nicht erschienen"),
+    feld(t, t.unterschrieben, "Unterschrift fehlt"),
+    el("td", { class: "zf-stand" }, erledigt(t) ? (t.archiviert ? "📦 Archiv" : "Archiv") : "Aktuell"),
+    el("td", { class: "zf-kom" }, t.kommentare?.length ? "💬 " + t.kommentare.length : ""),
+  ));
+  abschnitt.append(el("div", { class: "zf-tabelle-box" }, el("table", { class: "zf-tabelle" },
+    el("thead", {}, el("tr", {},
+      el("th", {}, "Termin"),
+      el("th", { title: "erschienen" }, "Da"),
+      el("th", { title: "unterschrieben" }, "Unt."),
+      el("th", {}, "Stand"),
+      el("th", { "aria-label": "Kommentare" }, "💬"))),
+    el("tbody", {}, ...zeilen))));
+  abschnitt.append(el("p", { class: "hinweis" }, "Da = erschienen, Unt. = unterschrieben · ✗ = nicht erbracht · „offen“ = Reflexionsstunde noch nicht vorbei · 📦 = von Hand archiviert. Ein Tipp aufs Datum öffnet den Termin."));
   return abschnitt;
 }

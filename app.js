@@ -584,6 +584,7 @@ function oeffneDialog(t = null, vorschlag = null) {
     neueZeile();
   }
   zeigeFotoHinweis(vorschlag);
+  zeigeHalbjahrVorschlag();
   aktualisiereZeilen();
   fuelleVorschlaege();
   dlg.showModal();
@@ -713,6 +714,29 @@ function baueEintragsRaster() {
     raster.append(el('span', { class: `art ${a.farbe || ''}` }, a.name), feld('w', 'Woche'), feld('h', 'Halbjahr'));
   }
 }
+
+// Termin-Fenster: In den leeren Halbjahr-Feldern steht grau die automatische Summe
+// (Wochenzahlen aller anderen Tadel des Schülers im selben Halbjahr + die Woche dieses Blatts)
+function zeigeHalbjahrVorschlag() {
+  const zeilen = leseZeilen();
+  const datum = form.elements.tadelDatum.value || form.elements.datum.value;
+  const hinweis = document.getElementById("hj-auto");
+  const leeren = () => { for (const a of ARTEN) form.elements["h_" + a.key].placeholder = ""; if (hinweis) hinweis.textContent = ""; };
+  if (zeilen.length !== 1 || !zeilen[0].name || !zeilen[0].klasse || !datum) return leeren();
+  const name = kuerzelInKlasse(zeilen[0].name, zeilen[0].klasse);
+  const andere = termine.filter((t) => t.id !== bearbeiteId && gehoertZu(t, name, zeilen[0].klasse));
+  const diese = { id: "neu", datum, tadelDatum: datum, woche: leseZahlen("w") };
+  const hj = halbjahrVon(datum);
+  const summe = halbjahrSumme([...andere, diese], hj.key);
+  if (!summe.werte) return leeren();
+  for (const a of ARTEN) form.elements["h_" + a.key].placeholder = String(summe.werte[a.key]);
+  if (hinweis) hinweis.textContent = "Grau im Feld „Halbjahr“: automatisch berechnet (" + hj.text + "" + (summe.blatt ? ", Blatt vom " + datumKurz(tadelDatumVon(summe.blatt)) + " + spätere Wochen" : ", Summe der Wochen") + "). Leer lassen genügt; die Schülerübersicht rechnet selbst.";
+}
+form.addEventListener("input", (e) => {
+  const n = e.target.name || "";
+  if (n.startsWith("w_") || n === "tadelDatum" || n === "datum" || e.target.closest?.("#schueler-zeilen")) zeigeHalbjahrVorschlag();
+});
+form.addEventListener("change", (e) => { if (e.target.closest?.("#schueler-zeilen")) zeigeHalbjahrVorschlag(); });
 
 /* ---------- Gespeichertes (geschwärztes) Blatt anzeigen ---------- */
 
@@ -874,6 +898,28 @@ const dlgSchueler = document.getElementById('dlg-schueler');
 
 const tadelDatumVon = (t) => t.tadelDatum || t.datum;
 
+// Schulhalbjahr eines Datums: 1. HJ = August bis Januar, 2. HJ = Februar bis Juli
+function halbjahrVon(iso) {
+  const [j, m] = iso.split('-').map(Number);
+  const start = m >= 8 ? j : j - 1; // Schuljahr beginnt im August
+  const nr = (m >= 8 || m === 1) ? 1 : 2;
+  return { key: `${start}-${nr}`, text: `${nr}. Halbjahr ${start}/${String(start + 1).slice(2)}` };
+}
+
+// Halbjahr automatisch: Zeile „In diesem Halbjahr“ vom neuesten Blatt dieses Halbjahrs (falls eingetragen)
+// + Wochenzahlen aller späteren Tadel; ohne Blatt die Summe aller Wochenzahlen im Halbjahr
+function halbjahrSumme(liste, hjKey) {
+  const imHj = liste.filter((t) => halbjahrVon(tadelDatumVon(t)).key === hjKey);
+  const blatt = imHj
+    .filter((t) => t.halbjahr)
+    .sort((a, b) => tadelDatumVon(b).localeCompare(tadelDatumVon(a)))[0] || null;
+  const danach = imHj.filter((t) => t.woche && t !== blatt && (!blatt || tadelDatumVon(t) > tadelDatumVon(blatt)));
+  if (!blatt && !danach.length) return { werte: null, anzahl: 0, blatt: null };
+  const werte = {};
+  for (const a of ARTEN) werte[a.key] = (blatt ? (blatt.halbjahr[a.key] || 0) : 0) + danach.reduce((s, t) => s + (t.woche[a.key] || 0), 0);
+  return { werte, anzahl: danach.length, blatt };
+}
+
 // Einträge einer Woche als kleine Kärtchen (gelbe Karten gelb, Rote Karte rot)
 function eintragsChips(zahlen) {
   if (!zahlen) return 'Einträge der Woche nicht erfasst';
@@ -908,29 +954,33 @@ function oeffneSchueler(name, klasse) {
   // Zusammenfassung mit allem, was nicht erbracht wurde (kommentare.js)
   if (seine.length) inhalt.append(schuelerZusammenfassung(seine));
 
-  // Halbjahres-Zusammenfassung: vom neuesten Blatt, das eine hat
-  // Die 7 Felder werden immer gezeigt (gelbe Karten gelb, Rote Karte rot); ohne Zahlen mit „–“
-  const mitHalbjahr = seine.find((t) => t.halbjahr);
-  const hjAbschnitt = el('section', { class: 'sch-abschnitt' });
-  hjAbschnitt.append(el('h3', {}, mitHalbjahr
-    ? `Im Halbjahr (laut Blatt vom ${datumKurz(tadelDatumVon(mitHalbjahr))})`
-    : 'Im Halbjahr'));
-  const raster = el('div', { class: 'hj-raster' });
+  // Halbjahr: automatisch die Summe der Wochenzahlen aller Tadel im Halbjahr des neuesten Tadels.
+  // Ohne Wochenzahlen die Zeile „In diesem Halbjahr“ vom Blatt. Die 7 Felder stehen immer da (ohne Zahlen „–“).
+  const hj = halbjahrVon(seine.length ? tadelDatumVon(seine[0]) : heuteIso());
+  const summe = halbjahrSumme(seine, hj.key);
+  const quelle = summe.werte ? "ja" : null;
+  const wie = !summe.werte ? null
+    : summe.blatt && summe.anzahl ? "Halbjahr laut Blatt vom " + datumKurz(tadelDatumVon(summe.blatt)) + " + Wochenzahlen von " + summe.anzahl + " späteren " + (summe.anzahl === 1 ? "Tadel" : "Tadeln") + "."
+    : summe.blatt ? "Laut Blatt vom " + datumKurz(tadelDatumVon(summe.blatt)) + "."
+    : "Automatisch zusammengerechnet aus den Wochenzahlen von " + summe.anzahl + " " + (summe.anzahl === 1 ? "Tadel" : "Tadeln") + ".";
+  const hjAbschnitt = el("section", { class: "sch-abschnitt" });
+  hjAbschnitt.append(el("h3", {}, "Im " + hj.text), wie ? el("p", { class: "hinweis hj-quelle" }, wie) : null);
+  const raster = el("div", { class: "hj-raster" });
   for (const a of ARTEN) {
-    const n = mitHalbjahr ? (mitHalbjahr.halbjahr[a.key] || 0) : null;
-    raster.append(el('div', { class: `hj-zelle ${a.farbe || ''}${n ? ' hat' : ' null'}` },
-      el('span', { class: 'hj-zahl' }, n == null ? '–' : String(n)),
-      el('span', { class: 'hj-art' }, a.name)));
+    const n = summe.werte ? summe.werte[a.key] : null;
+    raster.append(el("div", { class: "hj-zelle " + (a.farbe || "") + (n ? " hat" : " null") },
+      el("span", { class: "hj-zahl" }, n == null ? "–" : String(n)),
+      el("span", { class: "hj-art" }, a.name)));
   }
   hjAbschnitt.append(raster);
-  if (!mitHalbjahr && seine.length) {
+  if (!quelle && seine.length) {
     hjAbschnitt.append(el('div', { class: 'hj-leer' },
-      el('p', { class: 'hinweis' }, 'Noch keine Zahlen erfasst. Übernimm die Zeile „In diesem Halbjahr“ vom Tadel-Blatt (oder lies das Blatt per 📷 ein).'),
+      el('p', { class: 'hinweis' }, 'Noch keine Zahlen erfasst. Trag bei jedem Tadel die Einträge der Woche ein (✎), das Halbjahr rechnet die App dann selbst zusammen.'),
       el('button', {
         type: 'button',
         class: 'btn btn-klein',
         onclick: () => { dlgSchueler.close(); oeffneDialog(seine[0]); },
-      }, '✎ Zahlen vom Blatt eintragen')));
+      }, '✎ Wochenzahlen eintragen')));
   }
   inhalt.append(hjAbschnitt);
 

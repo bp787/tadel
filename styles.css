@@ -864,3 +864,8 @@ input.pruefen { border-color: var(--fehlt) !important; box-shadow: 0 0 0 2px var
 .zf-tabelle tr:has(+ tr.zf-kommentare) td { border-bottom: 0; }
 .zf-kommentar { margin: 2px 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .zf-k-kopf { color: var(--text-leise); font-weight: 600; }
+/* Halbjahr automatisch (v0.41) */
+.hj-blatt { font-size: .7rem; font-weight: 400; color: var(--text-leise); }
+.hj-quelle { margin: -4px 0 8px; }
+.hj-auto { color: var(--akzent); }
+.hj-auto:empty { display: none; }

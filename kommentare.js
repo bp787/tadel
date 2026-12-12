@@ -48,7 +48,7 @@ async function setzeArchiv(id, an) {
 }
 
 // Kommentarbereich für einen Termin: Liste (neueste oben) und Eingabe. Zeichnet sich nach jeder Änderung selbst neu.
-function kommentarBereich(id, { eingeklappt = false } = {}) {
+function kommentarBereich(id, { eingeklappt = false, nachAenderung = null } = {}) {
   const box = el('div', { class: 'kommentare' });
   let offen = !eingeklappt;
 
@@ -73,6 +73,7 @@ function kommentarBereich(id, { eingeklappt = false } = {}) {
               await aendereTermin(id, (alt) => ({ kommentare: (alt.kommentare || []).filter((x) => x.id !== k.id) }));
               male();
               zeichne();
+              if (nachAenderung) nachAenderung();
             },
           }, '×')),
         el('p', { class: 'kommentar-text' }, k.text)));
@@ -96,6 +97,7 @@ function kommentarBereich(id, { eingeklappt = false } = {}) {
       offen = !eingeklappt;
       male();
       zeichne();
+      if (nachAenderung) nachAenderung();
     }
     box.append(el('div', { class: 'kommentar-neu' },
       el('div', { class: 'kommentar-zeile' }, artWahl, datum),
@@ -141,7 +143,7 @@ function schuelerZusammenfassung(seine) {
     if (nichtErbracht(t).includes(fehltText)) return el("td", { class: "zf-nein" }, "✗");
     return el("td", { class: "zf-offen" }, "offen");
   };
-  const zeilen = [...seine].sort((a, b) => a.datum.localeCompare(b.datum)).map((t) => el("tr", { class: nichtErbracht(t).length ? "zf-zeile-fehlt" : "" },
+  const zeilen = [...seine].sort((a, b) => a.datum.localeCompare(b.datum)).flatMap((t) => [el("tr", { class: nichtErbracht(t).length ? "zf-zeile-fehlt" : "" },
     el("td", { class: "zf-datum" },
       el("button", {
         type: "button",
@@ -153,16 +155,27 @@ function schuelerZusammenfassung(seine) {
     feld(t, t.erschienen, "nicht erschienen"),
     feld(t, t.unterschrieben, "Unterschrift fehlt"),
     el("td", { class: "zf-stand" }, erledigt(t) ? (t.archiviert ? "📦 Archiv" : "Archiv") : "Aktuell"),
-    el("td", { class: "zf-kom" }, t.kommentare?.length ? "💬 " + t.kommentare.length : ""),
-  ));
+  ), kommentarZeile(t)].filter(Boolean));
   abschnitt.append(el("div", { class: "zf-tabelle-box" }, el("table", { class: "zf-tabelle" },
     el("thead", {}, el("tr", {},
       el("th", {}, "Termin"),
       el("th", { title: "erschienen" }, "Da"),
       el("th", { title: "unterschrieben" }, "Unt."),
-      el("th", {}, "Stand"),
-      el("th", { "aria-label": "Kommentare" }, "💬"))),
+      el("th", {}, "Stand"))),
     el("tbody", {}, ...zeilen))));
-  abschnitt.append(el("p", { class: "hinweis" }, "Da = erschienen, Unt. = unterschrieben · ✗ = nicht erbracht · „offen“ = Reflexionsstunde noch nicht vorbei · 📦 = von Hand archiviert. Ein Tipp aufs Datum öffnet den Termin."));
+  abschnitt.append(el("p", { class: "hinweis" }, "Da = erschienen, Unt. = unterschrieben · ✗ = nicht erbracht · „offen“ = Reflexionsstunde noch nicht vorbei · 📦 = von Hand archiviert. Darunter stehen die Kommentare zum Termin. Ein Tipp aufs Datum öffnet den Termin."));
   return abschnitt;
+}
+
+// Kommentare eines Termins als eigene Zeile unter dem Termin in der Gesamtübersicht (älteste oben)
+function kommentarZeile(t) {
+  const liste = [...(t.kommentare || [])].sort((a, b) => (a.datum || "").localeCompare(b.datum || "") || (a.erstellt || "").localeCompare(b.erstellt || ""));
+  if (!liste.length) return null;
+  return el("tr", { class: "zf-kommentare" + (nichtErbracht(t).length ? " zf-zeile-fehlt" : "") },
+    el("td", { colspan: "4" }, ...liste.map((k) => {
+      const art = kommentarArt(k.art);
+      return el("div", { class: "zf-kommentar" },
+        el("span", { class: "zf-k-kopf" }, art.icon + " " + art.name + (k.datum ? " · " + datumKurz(k.datum) : "") + ": "),
+        k.text);
+    })));
 }

@@ -902,6 +902,8 @@ function oeffneSchueler(name, klasse) {
     `Klasse ${klasse} · ${seine.length} ${seine.length === 1 ? 'Tadel' : 'Tadel'} · erschienen ${erschienen}/${seine.length} · unterschrieben ${unterschrieben}/${seine.length}`;
 
   const inhalt = document.getElementById('sch-inhalt');
+  const scrollVorher = dlgSchueler.scrollTop;
+  const scrollInhalt = inhalt.scrollTop;
   inhalt.replaceChildren();
   // Zusammenfassung mit allem, was nicht erbracht wurde (kommentare.js)
   if (seine.length) inhalt.append(schuelerZusammenfassung(seine));
@@ -964,7 +966,7 @@ function oeffneSchueler(name, klasse) {
         fehlt.includes('nicht erschienen') ? el('span', { class: 'marke marke-nicht' }, '✗ nicht erschienen') : statusMarke(t.erschienen, 'erschienen'),
         fehlt.includes('Unterschrift fehlt') ? el('span', { class: 'marke marke-nicht' }, '✗ Unterschrift fehlt') : statusMarke(t.unterschrieben, 'unterschrieben'),
         t.archiviert ? el('span', { class: 'marke marke-archiv' }, '📦 von Hand archiviert') : null),
-      kommentarBereich(t.id, { eingeklappt: true }),
+      kommentarBereich(t.id, { eingeklappt: true, nachAenderung: () => oeffneSchueler(name, klasse) }),
       (t.archiviert || !erledigt(t)) ? el('div', { class: 'verlauf-knoepfe' }, el('button', {
         type: 'button',
         class: 'btn btn-klein',
@@ -974,7 +976,11 @@ function oeffneSchueler(name, klasse) {
   }
   inhalt.append(verlauf);
 
-  if (dlgSchueler.open) return; // neu gezeichnet (z. B. nach „Ins Archiv“)
+  if (dlgSchueler.open) { // neu gezeichnet (z. B. nach „Ins Archiv“ oder neuem Kommentar): Position behalten
+    dlgSchueler.scrollTop = scrollVorher;
+    inhalt.scrollTop = scrollInhalt;
+    return;
+  }
   dlgSchueler.showModal();
   document.getElementById('sch-zu').focus();
 }
